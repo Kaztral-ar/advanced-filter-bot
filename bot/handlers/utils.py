@@ -136,9 +136,12 @@ def build_markup(buttons: List[List[dict]], chat_id, keyword: str) -> Optional[I
             if "url" in btn:
                 btn_row.append(InlineKeyboardButton(text=btn["text"], url=btn["url"]))
             elif "alert" in btn:
-                data = f"alrt:{btn['alert']}:{token}"
+                index = btn.get("alert")
+                if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+                    continue
+                data = f"alrt:{index}:{token}"
                 if len(data.encode("utf-8")) <= CALLBACK_DATA_MAX_BYTES:
-                    btn_row.append(InlineKeyboardButton(text=btn["text"], callback_data=data))
+                    btn_row.append(InlineKeyboardButton(text=str(btn["text"])[:64], callback_data=data))
         if btn_row:
             rows.append(btn_row)
     return InlineKeyboardMarkup(rows) if rows else None
