@@ -98,7 +98,7 @@ async def _build_cache(chat_id: int) -> Optional[re.Pattern]:
     keywords = [doc["keyword"] async for doc in cursor if doc.get("keyword")]
     if not keywords:
         return None
-    ordered = sorted(set(keywords), key=len, reverse=True)
+    ordered = sorted(set(keywords), key=lambda value: (-len(value), value.casefold()))
     alternation = "|".join(re.escape(k) for k in ordered)
     # Match the whole keyword using explicit Unicode-safe boundaries.
     # Avoid \w-based boundaries because Python's \w semantics can make
@@ -120,11 +120,22 @@ async def match_filter(chat_id: int, text: str) -> Optional[dict]:
         _cache.move_to_end(chat_id)
     if pattern is None:
         return None
-    match = pattern.search(text)
-    if not match:
+    # Choose the earliest occurrence, then the longest keyword at that position.
+    # This prevents a short keyword from shadowing a more specific phrase.
+    match = min(
+        pattern.finditer(text),
+        key=lambda item: (item.start(), -len(item.group(1))),
+        default=None,
+    )
+    if match is None:
         return None
-    # Only the matched response is loaded; media/replies for other filters stay in MongoDB.
-    return await filters_col.find_one({"chat_id": chat_id, "keyword": match.group(1).lower()})
+
+    keyword = match.group(1).casefold()
+    doc = await filters_col.find_one({"chat_id": chat_id, "keyword": keyword})
+    if doc is None:
+        # Preserve compatibility with records created before casefold normalization.
+        doc = await filters_col.find_one({"chat_id": chat_id, "keyword": match.group(1).lower()})
+    return doc
 
 
 async def total_stats() -> Tuple[int, int]:
