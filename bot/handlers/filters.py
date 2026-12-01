@@ -173,6 +173,18 @@ async def give_filter(client: Client, message: Message):
                 await message.reply_text(reply_text, disable_web_page_preview=True, reply_markup=markup, quote=True)
         except Exception as e:
             logger.warning("Failed to deliver filter '%s' in %s: %s", doc["keyword"], message.chat.id, e)
+            # If Telegram rejects a stale media file_id, still try the saved
+            # text and buttons rather than silently dropping the filter reply.
+            if reply_text:
+                try:
+                    await message.reply_text(
+                        reply_text,
+                        disable_web_page_preview=True,
+                        reply_markup=markup,
+                        quote=True,
+                    )
+                except Exception:
+                    logger.exception("Text fallback also failed for filter '%s'", doc["keyword"])
     if Config.SAVE_USER:
         try:
             await users_db.add_user(str(message.from_user.id), str(message.from_user.username), f"{message.from_user.first_name} {(message.from_user.last_name or '')}".strip(), str(message.from_user.dc_id))
